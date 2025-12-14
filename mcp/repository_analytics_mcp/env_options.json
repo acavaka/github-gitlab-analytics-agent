@@ -1,0 +1,204 @@
+{
+  "environment_variables": [
+    {
+      "name": "PORT",
+      "type": "integer",
+      "default": 8000,
+      "description": "Порт для запуска MCP сервера",
+      "required": false,
+      "validation": {
+        "min": 1024,
+        "max": 65535
+      },
+      "example": 8000
+    },
+    {
+      "name": "GITHUB_API_TOKEN",
+      "type": "string",
+      "default": "",
+      "description": "GitHub Personal Access Token для увеличения лимитов API (рекомендуется для продакшена)",
+      "required": false,
+      "validation": {
+        "pattern": "^ghp_[a-zA-Z0-9]{36}$|^$"
+      },
+      "example": "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "GITLAB_API_TOKEN",
+      "type": "string",
+      "default": "",
+      "description": "GitLab Personal Access Token для доступа к API (рекомендуется для продакшена)",
+      "required": false,
+      "validation": {
+        "pattern": "^[a-zA-Z0-9_-]{20,}$|^$"
+      },
+      "example": "glpat-xxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "GITHUB_API_BASE_URL",
+      "type": "string",
+      "default": "https://api.github.com",
+      "description": "Базовый URL для GitHub API (можно использовать для GitHub Enterprise)",
+      "required": false,
+      "validation": {
+        "format": "url"
+      },
+      "example": "https://api.github.com"
+    },
+    {
+      "name": "GITLAB_API_BASE_URL",
+      "type": "string",
+      "default": "https://gitlab.com/api/v4",
+      "description": "Базовый URL для GitLab API (можно использовать для self-hosted GitLab)",
+      "required": false,
+      "validation": {
+        "format": "url"
+      },
+      "example": "https://gitlab.com/api/v4"
+    },
+    {
+      "name": "MAX_REPOSITORIES",
+      "type": "integer",
+      "default": 10,
+      "description": "Максимальное количество репозиториев для анализа за один запрос",
+      "required": false,
+      "validation": {
+        "min": 1,
+        "max": 50
+      },
+      "example": 10
+    },
+    {
+      "name": "MAX_PERIOD_DAYS",
+      "type": "integer",
+      "default": 365,
+      "description": "Максимальный период анализа в днях",
+      "required": false,
+      "validation": {
+        "min": 1,
+        "max": 365
+      },
+      "example": 365
+    },
+    {
+      "name": "DEFAULT_PERIOD_DAYS",
+      "type": "integer",
+      "default": 30,
+      "description": "Период анализа по умолчанию в днях",
+      "required": false,
+      "validation": {
+        "min": 1,
+        "max": 365
+      },
+      "example": 30
+    },
+    {
+      "name": "API_TIMEOUT_SECONDS",
+      "type": "integer",
+      "default": 30,
+      "description": "Таймаут для API запросов в секундах",
+      "required": false,
+      "validation": {
+        "min": 5,
+        "max": 300
+      },
+      "example": 30
+    },
+    {
+      "name": "API_RETRY_ATTEMPTS",
+      "type": "integer",
+      "default": 3,
+      "description": "Количество попыток повтора при ошибке API",
+      "required": false,
+      "validation": {
+        "min": 1,
+        "max": 10
+      },
+      "example": 3
+    },
+    {
+      "name": "API_RETRY_DELAY_SECONDS",
+      "type": "float",
+      "default": 1.0,
+      "description": "Начальная задержка между попытками повтора в секундах",
+      "required": false,
+      "validation": {
+        "min": 0.1,
+        "max": 10.0
+      },
+      "example": 1.0
+    },
+    {
+      "name": "CACHE_TTL_SECONDS",
+      "type": "integer",
+      "default": 300,
+      "description": "Время жизни кэша в секундах (5 минут)",
+      "required": false,
+      "validation": {
+        "min": 60,
+        "max": 3600
+      },
+      "example": 300
+    },
+    {
+      "name": "ENABLE_CACHE",
+      "type": "boolean",
+      "default": true,
+      "description": "Включить/выключить кэширование API запросов",
+      "required": false,
+      "validation": {
+        "type": "boolean"
+      },
+      "example": true
+    },
+    {
+      "name": "OTEL_ENDPOINT",
+      "type": "string",
+      "default": "",
+      "description": "Endpoint для экспорта трейсов OpenTelemetry (OTLP). Если не задан, используется консольный экспортер",
+      "required": false,
+      "validation": {
+        "format": "url"
+      },
+      "example": "http://localhost:4318/v1/traces"
+    },
+    {
+      "name": "OTEL_SERVICE_NAME",
+      "type": "string",
+      "default": "repository-analytics-mcp",
+      "description": "Имя сервиса для OpenTelemetry трейсинга",
+      "required": false,
+      "validation": {
+        "pattern": "^[a-zA-Z0-9_-]+$"
+      },
+      "example": "repository-analytics-mcp"
+    },
+    {
+      "name": "LOG_LEVEL",
+      "type": "string",
+      "default": "INFO",
+      "description": "Уровень логирования (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
+      "required": false,
+      "validation": {
+        "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+      },
+      "example": "INFO"
+    }
+  ],
+  "metadata": {
+    "version": "1.0.0",
+    "description": "Описание переменных окружения для Repository Analytics MCP Server",
+    "usage": {
+      "docker": "Передавайте переменные через -e или --env-file",
+      "local": "Создайте файл .env в корне проекта или экспортируйте переменные в shell",
+      "example": ".env.example содержит примеры всех переменных"
+    },
+    "notes": [
+      "Все переменные опциональны и имеют значения по умолчанию",
+      "Для продакшена рекомендуется установить GITHUB_API_TOKEN и GITLAB_API_TOKEN для увеличения лимитов API",
+      "Для продакшена рекомендуется установить OTEL_ENDPOINT для сбора трейсов",
+      "Кэширование включено по умолчанию для оптимизации производительности",
+      "Retry механизм автоматически повторяет неудачные запросы с экспоненциальной задержкой"
+    ]
+  }
+}

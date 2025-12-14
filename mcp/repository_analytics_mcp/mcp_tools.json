@@ -1,0 +1,830 @@
+{
+  "tools": [
+    {
+      "name": "health",
+      "description": "Health check endpoint для проверки состояния MCP сервера и доступности зависимостей (GitHub API, GitLab API).",
+      "parameters": {},
+      "returns": {
+        "type": "Dict[str, Any]",
+        "description": "Результат проверки здоровья сервера. Содержит status (healthy/degraded), service (имя сервиса) и dependencies (состояние GitHub API и GitLab API)."
+      },
+      "errors": [
+        {
+          "code": -32603,
+          "message": "Ошибка при проверке зависимостей",
+          "description": "Внутренняя ошибка при проверке доступности API"
+        }
+      ],
+      "notes": "Инструмент проверяет доступность GitHub API и GitLab API. Если один из API недоступен, статус будет 'degraded', но сервер продолжит работу.",
+      "examples": [
+        {
+          "description": "Проверка здоровья сервера",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "health",
+              "arguments": {}
+            }
+          },
+          "response": {
+            "status": "healthy",
+            "service": "repository-analytics-mcp",
+            "dependencies": {
+              "github_api": {"status": "healthy", "available": true},
+              "gitlab_api": {"status": "healthy", "available": true}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "analyze_repository_health",
+      "description": "Анализирует здоровье репозитория на GitHub или GitLab. Оценивает состояние проекта по метрикам: активность (коммиты, контрибьюторы), техдолг (открытые issues, PR/MR), качество. Генерирует рекомендации по улучшению.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30, максимум 365)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат анализа здоровья репозитория. Содержит formatted text, structured_content (repository, platform, health_score, metrics, problems, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API (404, rate limit, network error)"
+        },
+        {
+          "code": -32000,
+          "message": "Rate limit exceeded",
+          "description": "Превышен лимит запросов к API"
+        },
+        {
+          "code": -32604,
+          "message": "Repository not found",
+          "description": "Репозиторий не найден (404 от API)"
+        },
+        {
+          "code": -32605,
+          "message": "Unauthorized",
+          "description": "Недостаточно прав для доступа к репозиторию (401/403 от API)"
+        },
+        {
+          "code": -32606,
+          "message": "Network error",
+          "description": "Ошибка сети при запросе к API (timeout, connection error)"
+        }
+      ],
+      "notes": "Инструмент обращается напрямую к GitHub/GitLab REST API. Для увеличения лимитов рекомендуется использовать токены (GITHUB_API_TOKEN, GITLAB_API_TOKEN).",
+      "examples": [
+        {
+          "description": "Анализ здоровья репозитория на GitHub",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "analyze_repository_health",
+              "arguments": {
+                "repo": "microsoft/vscode",
+                "platform": "github",
+                "period_days": 30
+              }
+            }
+          },
+          "response": {
+            "health_score": 7.5,
+            "metrics": {
+              "commits": 150,
+              "contributors": 5,
+              "open_issues": 8,
+              "open_prs": 3
+            },
+            "recommendations": ["Закрыть старые issues", "Привлечь больше контрибьюторов"]
+          }
+        },
+        {
+          "description": "Реальный бизнес-кейс: Почему проект деградирует?",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "analyze_repository_health",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "period_days": 60
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "compare_repositories",
+      "description": "Сравнивает несколько репозиториев (внутри одной платформы или между платформами). Анализирует метрики репозиториев, выявляет различия в активности, качестве, техдолге и генерирует рекомендации по улучшению.",
+      "parameters": {
+        "repos": {
+          "type": "list",
+          "description": "Список репозиториев с указанием платформы. Пример: [{'platform': 'github', 'repo': 'owner/repo'}, {'platform': 'gitlab', 'repo': 'owner/repo'}]",
+          "required": true
+        },
+        "metrics": {
+          "type": "list",
+          "description": "Какие метрики сравнивать (опционально). Если не указано, сравниваются все метрики.",
+          "required": false
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат сравнения репозиториев. Содержит formatted text, structured_content (repositories, comparison с differences и similarities, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (пустой список репозиториев, неподдерживаемая платформа, превышение лимита)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Инструмент может сравнивать репозитории как внутри одной платформы, так и между платформами (GitHub и GitLab)."
+    },
+    {
+      "name": "analyze_team_activity",
+      "description": "Анализирует активность команды по всем репозиториям. Собирает данные о коммитах с обеих платформ, анализирует активность по дням недели, определяет топ контрибьюторов и выявляет паттерны работы команды.",
+      "parameters": {
+        "team_name": {
+          "type": "string",
+          "description": "Название команды",
+          "required": true
+        },
+        "repos": {
+          "type": "list",
+          "description": "Список репозиториев с указанием платформы",
+          "required": true
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30, максимум 365)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат анализа активности команды. Содержит formatted text, structured_content (team, period_days, total_commits, total_contributors, top_contributors, activity_by_day, patterns, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (пустой список репозиториев, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Инструмент работает для команды, работающей на одной платформе или на нескольких платформах одновременно.",
+      "examples": [
+        {
+          "description": "Анализ активности команды",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "analyze_team_activity",
+              "arguments": {
+                "team_name": "Backend Team",
+                "repos": [
+                  {"platform": "github", "repo": "owner/repo1"},
+                  {"platform": "gitlab", "repo": "owner/repo2"}
+                ],
+                "period_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "detect_technical_debt",
+      "description": "Выявляет техдолг во всех репозиториях. Определяет старые issues/PR/MR, оценивает критичность проблем и генерирует план по устранению техдолга.",
+      "parameters": {
+        "repos": {
+          "type": "list",
+          "description": "Список репозиториев с указанием платформы",
+          "required": true
+        },
+        "threshold_days": {
+          "type": "integer",
+          "description": "Порог для 'старых' issues/PR в днях (по умолчанию 30, максимум 365)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат выявления техдолга. Содержит formatted text, structured_content (repositories с деталями техдолга, summary, action_plan, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (пустой список репозиториев, неверный порог)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Инструмент помогает выявить накопившийся техдолг и приоритизировать задачи по его устранению.",
+      "examples": [
+        {
+          "description": "Выявление техдолга в репозиториях",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "detect_technical_debt",
+              "arguments": {
+                "repos": [
+                  {"platform": "github", "repo": "owner/repo"}
+                ],
+                "threshold_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "predict_project_health",
+      "description": "Прогнозирует здоровье проекта на будущее на основе исторических данных. Анализирует текущее состояние и исторические данные, выявляет тренды (улучшение/ухудшение) и предупреждает о потенциальных проблемах.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "forecast_days": {
+          "type": "integer",
+          "description": "Период прогноза в днях (7, 14 или 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат прогноза. Содержит formatted text, structured_content (repository, platform, current_health, forecast с оценками на 7/14/30 дней, trend, warnings, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный период прогноза)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Использует машинное обучение и статистические методы для прогнозирования здоровья проекта.",
+      "examples": [
+        {
+          "description": "Прогнозирование здоровья проекта",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "predict_project_health",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "forecast_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "predict_delivery_risk",
+      "description": "Оценивает риск срыва дедлайна на основе текущей скорости разработки. Анализирует текущую скорость разработки, прогнозирует вероятность срыва дедлайна и предлагает меры по снижению рисков.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "deadline": {
+          "type": "string",
+          "description": "Дата дедлайна в формате ISO 8601 (например, 2024-12-31)",
+          "required": true
+        },
+        "target_commits": {
+          "type": "integer",
+          "description": "Целевое количество коммитов до дедлайна (опционально)",
+          "required": false
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат оценки риска. Содержит formatted text, structured_content (repository, platform, deadline, days_until_deadline, current_velocity, required_velocity, risk_score, risk_level, probability_on_time, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный формат даты, дедлайн в прошлом)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Использует анализ скорости разработки и статистические модели для оценки рисков.",
+      "examples": [
+        {
+          "description": "Оценка риска срыва дедлайна",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "predict_delivery_risk",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "deadline": "2024-12-31",
+                "target_commits": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "calculate_team_velocity",
+      "description": "Рассчитывает скорость команды (velocity) на основе коммитов и активности. Анализирует коммиты за несколько периодов, вычисляет среднюю скорость, выявляет тренды (ускорение/замедление) и прогнозирует будущую скорость.",
+      "parameters": {
+        "team_name": {
+          "type": "string",
+          "description": "Название команды",
+          "required": true
+        },
+        "repos": {
+          "type": "list",
+          "description": "Список репозиториев с указанием платформы",
+          "required": true
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат расчета скорости. Содержит formatted text, structured_content (team, period_days, average_velocity, velocity_by_period, trend, trend_description, forecast_velocity, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (пустой список репозиториев, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Использует анализ временных рядов для расчета и прогнозирования скорости команды.",
+      "examples": [
+        {
+          "description": "Расчет скорости команды",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "calculate_team_velocity",
+              "arguments": {
+                "team_name": "Backend Team",
+                "repos": [
+                  {"platform": "github", "repo": "owner/repo"}
+                ],
+                "period_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "detect_code_quality_issues",
+      "description": "Выявляет проблемы качества кода в репозиториях. Анализирует PR/MR, выявляет проблемы (большие PR, отсутствие описаний, недостаточный review) и генерирует рекомендации по улучшению качества кода.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат выявления проблем качества. Содержит formatted text, structured_content (repository, platform, period_days, prs_analyzed, total_issues, issues_by_type, issues_by_severity, detailed_issues, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Использует эвристики и паттерны для выявления проблем качества кода.",
+      "examples": [
+        {
+          "description": "Выявление проблем качества кода",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "detect_code_quality_issues",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "period_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "generate_visualization",
+      "description": "Генерирует визуализации данных (графики, таблицы) для аналитики. Создает markdown таблицы и ASCII графики для представления данных в удобном для чтения формате.",
+      "parameters": {
+        "data": {
+          "type": "dict",
+          "description": "Данные для визуализации (структурированный JSON)",
+          "required": true
+        },
+        "visualization_type": {
+          "type": "string",
+          "description": "Тип визуализации: 'table', 'chart', или 'both'",
+          "required": false,
+          "default": "table",
+          "enum": ["table", "chart", "both"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Заголовок визуализации",
+          "required": false,
+          "default": "Визуализация данных"
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат с визуализацией. Содержит formatted text (markdown таблицы и ASCII графики), structured_content (title, type, visualization, data_summary) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемый тип визуализации, некорректные данные)"
+        }
+      ],
+      "notes": "Автоматически определяет тип данных и генерирует подходящую визуализацию.",
+      "examples": [
+        {
+          "description": "Генерация визуализации данных",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "generate_visualization",
+              "arguments": {
+                "data": {
+                  "commits_by_day": {"Monday": 10, "Tuesday": 15, "Wednesday": 12}
+                },
+                "visualization_type": "both",
+                "title": "Активность команды"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "analyze_code_review_bottlenecks",
+      "description": "Анализирует узкие места в процессе code review. Выявляет долгие PR без ревью, отсутствие ревьюеров, долгое время до первого ревью, PR с запросами изменений, которые не исправляются. Генерирует рекомендации по оптимизации процесса code review.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат анализа узких мест. Содержит formatted text, structured_content (repository, platform, period_days, total_prs_analyzed, average_review_time_hours, average_time_to_first_review_hours, bottlenecks_count, bottlenecks, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        }
+      ],
+      "notes": "Инструмент помогает выявить проблемы в процессе code review и оптимизировать его, сокращая время ревью на 30-50%.",
+      "examples": [
+        {
+          "description": "Реальный бизнес-кейс: Почему PR висит 2 недели?",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "analyze_code_review_bottlenecks",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "period_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "analyze_ci_cd_health",
+      "description": "Анализирует здоровье CI/CD пайплайнов. Выявляет низкий процент успешных сборок, долгое время выполнения пайплайнов, частые падения сборок, отмененные сборки, проблемы с конкретными джобами. Генерирует рекомендации по оптимизации CI/CD процесса.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "period_days": {
+          "type": "integer",
+          "description": "Период анализа в днях (по умолчанию 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат анализа CI/CD. Содержит formatted text, structured_content (repository, platform, period_days, total_runs, successful_runs, failed_runs, cancelled_runs, success_rate, average_duration_seconds, issues, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный период)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        },
+        {
+          "code": -32604,
+          "message": "Repository not found",
+          "description": "Репозиторий не найден или CI/CD не настроен"
+        },
+        {
+          "code": -32606,
+          "message": "Network error",
+          "description": "Ошибка сети при запросе к API"
+        }
+      ],
+      "notes": "Инструмент помогает выявить проблемы в CI/CD и оптимизировать процесс, сокращая время разработки и повышая уверенность в релизах.",
+      "examples": [
+        {
+          "description": "Реальный бизнес-кейс: Почему CI падает каждый день?",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "analyze_ci_cd_health",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "period_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "optimize_branch_strategy",
+      "description": "Анализирует и оптимизирует стратегию управления ветками. Выявляет мертвые ветки (не обновлялись долгое время), ветки с конфликтами (отстают от main), слишком много активных веток, отсутствие защиты основных веток. Генерирует рекомендации по оптимизации стратегии веток и cleanup.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        },
+        "threshold_days": {
+          "type": "integer",
+          "description": "Порог для 'мертвых' веток в днях (по умолчанию 30)",
+          "required": false,
+          "default": 30
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат анализа веток. Содержит formatted text, structured_content (repository, platform, threshold_days, total_branches, stale_branches_count, branches_with_conflicts_count, protected_branches_count, stale_branches, branches_with_conflicts, issues, recommendations) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа, неверный порог)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        },
+        {
+          "code": -32604,
+          "message": "Repository not found",
+          "description": "Репозиторий не найден"
+        },
+        {
+          "code": -32606,
+          "message": "Network error",
+          "description": "Ошибка сети при запросе к API"
+        }
+      ],
+      "notes": "Инструмент помогает упростить процесс разработки, снизить конфликты и улучшить onboarding новых разработчиков.",
+      "examples": [
+        {
+          "description": "Оптимизация стратегии веток",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "optimize_branch_strategy",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github",
+                "threshold_days": 30
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "assess_release_readiness",
+      "description": "Оценивает готовность проекта к релизу. Проверяет критичные issues и блокеры, открытые PR/MR с метками blocker/do-not-merge, статус CI/CD пайплайнов, большие незамерженные изменения, последний релиз. Генерирует оценку готовности (0-100) и рекомендации по устранению блокеров.",
+      "parameters": {
+        "repo": {
+          "type": "string",
+          "description": "Репозиторий в формате owner/repo для GitHub или owner/repo/project_id для GitLab",
+          "required": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Платформа: 'github' или 'gitlab'",
+          "required": true,
+          "enum": ["github", "gitlab"]
+        }
+      },
+      "returns": {
+        "type": "ToolResult",
+        "description": "Результат оценки готовности. Содержит formatted text, structured_content (repository, platform, readiness_score, readiness_level, readiness_message, blockers, warnings, recommendations, latest_release) и meta информацию."
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Неверные параметры",
+          "description": "Возникает при неверных значениях параметров (неподдерживаемая платформа)"
+        },
+        {
+          "code": -32603,
+          "message": "Ошибка при запросе к API",
+          "description": "Внутренняя ошибка при запросе к GitHub/GitLab API"
+        },
+        {
+          "code": -32604,
+          "message": "Repository not found",
+          "description": "Репозиторий не найден"
+        },
+        {
+          "code": -32605,
+          "message": "Unauthorized",
+          "description": "Недостаточно прав для доступа к репозиторию"
+        },
+        {
+          "code": -32606,
+          "message": "Network error",
+          "description": "Ошибка сети при запросе к API"
+        }
+      ],
+      "notes": "Инструмент помогает предотвратить проблемные релизы, повысить уверенность в качестве и улучшить планирование релизов.",
+      "examples": [
+        {
+          "description": "Реальный бизнес-кейс: Готов ли проект к релизу завтра?",
+          "request": {
+            "method": "tools/call",
+            "params": {
+              "name": "assess_release_readiness",
+              "arguments": {
+                "repo": "owner/repo",
+                "platform": "github"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "1.0.0",
+    "server_name": "repository-analytics-mcp",
+    "description": "MCP сервер для аналитики репозиториев: анализ здоровья проектов, сравнение, выявление техдолга, прогнозирование, анализ code review, CI/CD health, оптимизация веток, оценка готовности к релизу",
+    "transport": "streamable-http",
+    "observability": {
+      "metrics": "Prometheus",
+      "tracing": "OpenTelemetry"
+    }
+  }
+}
+

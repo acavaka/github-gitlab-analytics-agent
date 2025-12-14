@@ -1,0 +1,80 @@
+services:
+  repository-analytics-mcp:
+    build:
+      context: ./mcp/repository_analytics_mcp
+      dockerfile: Dockerfile
+    container_name: repository-analytics-mcp
+    ports:
+      - "8000:8000"
+    # Настройка DNS для разрешения внешних доменных имен
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+      - 1.1.1.1
+    environment:
+      - PORT=8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - GITHUB_API_TOKEN=${GITHUB_API_TOKEN:-}
+      - GITLAB_API_TOKEN=${GITLAB_API_TOKEN:-}
+      - GITHUB_API_BASE_URL=${GITHUB_API_BASE_URL:-https://api.github.com}
+      - GITLAB_API_BASE_URL=${GITLAB_API_BASE_URL:-https://gitlab.com/api/v4}
+      - MAX_REPOSITORIES=${MAX_REPOSITORIES:-10}
+      - MAX_PERIOD_DAYS=${MAX_PERIOD_DAYS:-365}
+      - DEFAULT_PERIOD_DAYS=${DEFAULT_PERIOD_DAYS:-30}
+      - API_TIMEOUT_SECONDS=${API_TIMEOUT_SECONDS:-30}
+      - API_RETRY_ATTEMPTS=${API_RETRY_ATTEMPTS:-3}
+      - API_RETRY_DELAY_SECONDS=${API_RETRY_DELAY_SECONDS:-1.0}
+      - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-300}
+      - ENABLE_CACHE=${ENABLE_CACHE:-true}
+      - OTEL_ENDPOINT=${OTEL_ENDPOINT:-}
+      - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-repository-analytics-mcp}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - analytics-network
+
+  repository-analytics-agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: repository-analytics-agent
+    ports:
+      - "10000:10000"
+    environment:
+      - PORT=10000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - AGENT_NAME=${AGENT_NAME:-Cross-Platform Repository Analytics Agent}
+      - AGENT_DESCRIPTION=${AGENT_DESCRIPTION:-AI-агент для аналитики репозиториев GitHub и GitLab}
+      - AGENT_VERSION=${AGENT_VERSION:-1.0.0}
+      - REPOSITORY_ANALYTICS_MCP_URL=${REPOSITORY_ANALYTICS_MCP_URL:-http://repository-analytics-mcp:8000}
+      - GITHUB_MCP_URL=${GITHUB_MCP_URL:-}
+      - GITLAB_MCP_URL=${GITLAB_MCP_URL:-}
+      # Используем готовые развернутые LLM из Evolution Foundation Models
+      - LLM_MODEL=${LLM_MODEL:-Qwen/Qwen3-Coder-480B-A35B-Instruct}
+      - LLM_API_BASE=${LLM_API_BASE:-https://foundation-models.api.cloud.ru/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-${API_KEY:-}}
+      # Phoenix телеметрия отключена по умолчанию (чтобы избежать ошибок DNS)
+      - ENABLE_PHOENIX=${ENABLE_PHOENIX:-false}
+      - PHOENIX_ENDPOINT=${PHOENIX_ENDPOINT:-}
+      # Отключаем OpenTelemetry SDK, если Phoenix не используется
+      - OTEL_SDK_DISABLED=${OTEL_SDK_DISABLED:-true}
+    depends_on:
+      repository-analytics-mcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - analytics-network
+
+networks:
+  analytics-network:
+    driver: bridge
+
