@@ -797,15 +797,3 @@ github-gitlab-analytics-agent/
 - **[mcp/repository_analytics_mcp/mcp_tools.json](mcp/repository_analytics_mcp/mcp_tools.json)** - Полное описание всех инструментов MCP с параметрами и примерами
 - **[mcp/repository_analytics_mcp/env_options.json](mcp/repository_analytics_mcp/env_options.json)** - Описание всех переменных окружения с валидацией
 
-## 📝 Лицензия
-
-[Укажите лицензию]
-
-## 🤝 Вклад
-
-[Инструкции по вкладу]
-
-## 📞 Контакты
-
-[Контактная информация]
-
