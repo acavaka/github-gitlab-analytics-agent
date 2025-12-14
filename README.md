@@ -2,8 +2,6 @@
 
 **AI-агент для аналитики репозиториев GitHub и GitLab** с поддержкой прогнозирования, оценки рисков и визуализации данных.
 
-**См. [CREDENTIALS.md](CREDENTIALS.md) для подробных инструкций по получению токенов.**
-
 ## Описание
 
 Cross-Platform Repository Analytics Agent — это интеллектуальный AI-агент, который автоматизирует анализ и сравнение процессов разработки на разных платформах (GitHub, GitLab) для IT-компаний.
@@ -386,16 +384,14 @@ git clone <repository-url>
 cd github-gitlab-analytics-agent
 ```
 
-2. **Создайте файл `.env` и заполните API ключ:**
+2. **Создайте файл `.env` на основе `.env.example`:**
 ```bash
-# Создайте .env файл
-touch .env
+# Скопируйте пример файла
+cp .env.example .env
 
-# Добавьте ваш API ключ (см. QUICK_START.md для быстрого старта)
-echo "API_KEY=your-api-key-here" > .env
+# Отредактируйте .env и добавьте необходимые токены
+# Минимум для запуска: требуется только LLM_API_KEY или API_KEY
 ```
-
-**Минимум для запуска:** Требуется только `API_KEY` или `LLM_API_KEY` (см. `CREDENTIALS.md` или `QUICK_START.md`)
 
 3. **Запустите через Docker Compose:**
 ```bash
@@ -431,15 +427,74 @@ python src/start_a2a.py
 
 ## 🔧 Конфигурация
 
+### Получение API токенов
+
+#### GitHub API Token (опционально, рекомендуется)
+
+Токен нужен для увеличения лимитов запросов (5000 запросов/час вместо 60) и доступа к приватным репозиториям.
+
+**Как получить:**
+1. Перейдите на https://github.com/settings/tokens
+2. Нажмите "Generate new token" → "Generate new token (classic)"
+3. Укажите название токена (например, "Repository Analytics MCP")
+4. Выберите срок действия (рекомендуется 90 дней)
+5. Выберите scope:
+   - `public_repo` — для публичных репозиториев
+   - `repo` — для приватных репозиториев (требует полный доступ)
+6. Нажмите "Generate token"
+7. Скопируйте токен (показывается только один раз!)
+
+**Добавление в `.env`:**
+```bash
+GITHUB_API_TOKEN=ghp_your_token_here
+```
+
+#### GitLab API Token (опционально, рекомендуется)
+
+Токен нужен для доступа к данным GitLab репозиториев.
+
+**Как получить:**
+1. Перейдите на https://gitlab.com/-/user_settings/personal_access_tokens
+2. Укажите название токена (например, "Repository Analytics MCP")
+3. Выберите срок действия
+4. Выберите scope: `api` (для доступа к API)
+5. Нажмите "Create personal access token"
+6. Скопируйте токен (показывается только один раз!)
+
+**Добавление в `.env`:**
+```bash
+GITLAB_API_TOKEN=glpat-your-token-here
+```
+
+#### LLM API Key (обязательно для агента)
+
+API ключ для доступа к Evolution Foundation Models.
+
+**Как получить:**
+1. Войдите в Cloud.ru платформу
+2. Перейдите в раздел "Сервисные аккаунты"
+3. Создайте API ключ для доступа к Foundation Models
+4. Скопируйте ключ
+
+**Добавление в `.env`:**
+```bash
+LLM_API_KEY=your-api-key-here
+# или
+API_KEY=your-api-key-here
+```
+
+**Примечание:** В Cloud.ru платформе `LLM_API_KEY` может быть установлен автоматически. Проверьте документацию платформы.
+
 ### Переменные окружения MCP Server
 
-Основные переменные (см. `env_options.json`):
+Основные переменные (см. `mcp/repository_analytics_mcp/env_options.json`):
 
-- `GITHUB_API_TOKEN` — GitHub Personal Access Token (рекомендуется)
-- `GITLAB_API_TOKEN` — GitLab Personal Access Token (рекомендуется)
+- `GITHUB_API_TOKEN` — GitHub Personal Access Token (опционально, рекомендуется для увеличения лимитов)
+- `GITLAB_API_TOKEN` — GitLab Personal Access Token (опционально, рекомендуется)
 - `MAX_REPOSITORIES` — Максимальное количество репозиториев (по умолчанию 10)
 - `CACHE_TTL_SECONDS` — Время жизни кэша (по умолчанию 300 секунд)
 - `ENABLE_CACHE` — Включить/выключить кэширование (по умолчанию true)
+- `PORT` — Порт для MCP сервера (по умолчанию 8000)
 
 ### Переменные окружения Agent
 
@@ -452,7 +507,7 @@ python src/start_a2a.py
 - `temperature`: 0.5
 - `max_tokens`: 2500
 
-**Примечание:** Агент использует готовые развернутые LLM из Evolution Foundation Models. Не требуется создавать или разворачивать модели самостоятельно.
+**Примечание:** Агент использует готовые развернутые LLM из Evolution Foundation Models. Не требуется создавать или разворачивать модели самостоятельно. В Cloud.ru платформе `LLM_API_BASE` и `LLM_API_KEY` могут быть установлены автоматически.
 
 ## 📊 Примеры использования
 
@@ -737,9 +792,10 @@ github-gitlab-analytics-agent/
 
 ## 📚 Дополнительная документация
 
-- **[CREDENTIALS.md](CREDENTIALS.md)** - Инструкции по получению API токенов
-- **[BUSINESS_VALUE_ANALYSIS.md](BUSINESS_VALUE_ANALYSIS.md)** - Детальный анализ бизнес-ценности
-- **[mcp/repository_analytics_mcp/README.md](mcp/repository_analytics_mcp/README.md)** - Документация MCP сервера
+- **[DEMO_QUERIES.md](DEMO_QUERIES.md)** - Примеры запросов для демонстрации всех возможностей агента
+- **[mcp/repository_analytics_mcp/README.md](mcp/repository_analytics_mcp/README.md)** - Подробная документация MCP сервера с описанием всех инструментов
+- **[mcp/repository_analytics_mcp/mcp_tools.json](mcp/repository_analytics_mcp/mcp_tools.json)** - Полное описание всех инструментов MCP с параметрами и примерами
+- **[mcp/repository_analytics_mcp/env_options.json](mcp/repository_analytics_mcp/env_options.json)** - Описание всех переменных окружения с валидацией
 
 ## 📝 Лицензия
 
